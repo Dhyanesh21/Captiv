@@ -54,6 +54,17 @@ function toFFmpegColor(hex) {
   return '&H' + bgr + '&';
 }
 
+// Maps the font <select> value to the vendored .ttf file and the font's
+// actual internal family name (checked via fontTools' name table for each
+// file — libass's Fontname= has to match that, not the filename).
+const FONT_OPTIONS = {
+  roboto: { file: 'Roboto-Bold.ttf', familyName: 'Roboto' },
+  anton: { file: 'Anton-Regular.ttf', familyName: 'Anton' },
+  bebasneue: { file: 'BebasNeue-Regular.ttf', familyName: 'Bebas Neue' },
+  poppins: { file: 'Poppins-Bold.ttf', familyName: 'Poppins' },
+  lato: { file: 'Lato-Bold.ttf', familyName: 'Lato' },
+};
+
 export function initResultVideo(container, src, segments) {
   container.innerHTML = `
     <div class="video-stage">
@@ -72,11 +83,22 @@ export function initResultVideo(container, src, segments) {
         <label class="control-label">Text
           <input type="color" class="color-input" data-role="primary-color" value="#ffffff" />
         </label>
-        <label class="control-label">Outline
+        <label class="control-label">
+          <input type="checkbox" data-role="outline-enabled" checked />
+          Outline
           <input type="color" class="color-input" data-role="outline-color" value="#000000" />
         </label>
         <label class="control-label">Font size
           <input type="number" min="12" max="80" class="number-input" data-role="font-size" value="30" />
+        </label>
+        <label class="control-label">Font
+          <select class="select-input" data-role="font-select">
+            <option value="roboto" selected>Roboto</option>
+            <option value="anton">Anton</option>
+            <option value="bebasneue">Bebas Neue</option>
+            <option value="poppins">Poppins</option>
+            <option value="lato">Lato</option>
+          </select>
         </label>
       </div>
       <div class="video-actions-row">
@@ -102,7 +124,9 @@ export function initResultVideo(container, src, segments) {
   const progressLabel = container.querySelector('.progress-label');
   const primaryColorInput = container.querySelector('[data-role="primary-color"]');
   const outlineColorInput = container.querySelector('[data-role="outline-color"]');
+  const outlineEnabledInput = container.querySelector('[data-role="outline-enabled"]');
   const fontSizeInput = container.querySelector('[data-role="font-size"]');
+  const fontSelect = container.querySelector('[data-role="font-select"]');
   const applyBtn = container.querySelector('[data-role="apply-btn"]');
   const applyBtnLabel = container.querySelector('[data-role="apply-btn-label"]');
   const downloadVideoLink = container.querySelector('[data-role="download-video-link"]');
@@ -127,6 +151,14 @@ export function initResultVideo(container, src, segments) {
     progressFill.style.width = `${pct}%`;
     progressLabel.textContent = `${pct}%`;
   }
+
+  // The outline color swatch is irrelevant once outline is off, so grey it
+  // out to match — same idea as the disabled Apply/Export buttons above.
+  function updateOutlineColorState() {
+    outlineColorInput.disabled = !outlineEnabledInput.checked;
+  }
+  outlineEnabledInput.addEventListener('change', updateOutlineColorState);
+  updateOutlineColorState();
 
   // Live caption preview — same mechanism as Step 5.
   video.addEventListener('timeupdate', () => {
@@ -183,14 +215,23 @@ export function initResultVideo(container, src, segments) {
 
       await ffmpeg.writeFile(inputName, await fetchFile(src));
       await ffmpeg.writeFile('subs.srt', segmentsToSrt(segments));
-      // Write the font into FFmpeg's virtual filesystem so libass can find it
-      const fontResponse = await fetchFile('/fonts/Roboto-Bold.ttf');
-      await ffmpeg.writeFile('Roboto-Bold.ttf', fontResponse);
+      // Write the selected font into FFmpeg's virtual filesystem so libass
+      // can find it via fontsdir=. below.
+      const font = FONT_OPTIONS[fontSelect.value];
+      const fontResponse = await fetchFile(`/fonts/${font.file}`);
+      await ffmpeg.writeFile(font.file, fontResponse);
+
+      // Outline=0 zeroes the border thickness regardless of OutlineColour —
+      // the standard ASS way to turn a text outline off entirely, rather
+      // than trying to make the outline color "transparent".
+      const outlinePart = outlineEnabledInput.checked
+        ? `OutlineColour=${toFFmpegColor(outlineColorInput.value)}`
+        : 'Outline=0';
 
       const style =
-        `Fontname=Roboto,FontSize=${fontSizeInput.value},MarginV=70,` +
+        `Fontname=${font.familyName},FontSize=${fontSizeInput.value},MarginV=70,` +
         `PrimaryColour=${toFFmpegColor(primaryColorInput.value)},` +
-        `OutlineColour=${toFFmpegColor(outlineColorInput.value)}`;
+        outlinePart;
 
       await ffmpeg.exec([
         '-i', inputName,

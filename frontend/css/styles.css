@@ -761,6 +761,10 @@ a {
   cursor: pointer;
   padding: 0;
 }
+.color-input:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
 .number-input {
   width: 4rem;
   border-radius: var(--radius-md);
@@ -772,6 +776,18 @@ a {
   outline: none;
 }
 .number-input:focus {
+  border-color: rgba(47, 155, 255, 0.5);
+}
+.select-input {
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--color-line);
+  padding: 0.25rem 0.5rem;
+  color: var(--color-ink);
+  outline: none;
+  cursor: pointer;
+}
+.select-input:focus {
   border-color: rgba(47, 155, 255, 0.5);
 }
 
